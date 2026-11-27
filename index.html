@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>隨手記帳</title>
+<meta name="description" content="打開就能記一筆的手機記帳 App，資料只存在手機裡">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'">
+<meta name="theme-color" content="#FFF8EF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#17130F" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="記帳">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main>
+  <!-- 記帳 -->
+  <section id="view-add" class="view active">
+    <header class="add-head">
+      <div class="date-nav">
+        <button class="icon-btn" id="prevDay" aria-label="前一天">‹</button>
+        <label class="date-pick">
+          <span id="dateLabel"></span>
+          <input type="date" id="dateInput" aria-label="選擇日期">
+        </label>
+        <button class="icon-btn" id="nextDay" aria-label="後一天">›</button>
+      </div>
+      <div class="seg" id="typeSeg">
+        <button data-t="out" class="on">支出</button>
+        <button data-t="in">收入</button>
+      </div>
+    </header>
+
+    <div class="amount-box">
+      <img class="dev-mini" src="assets/developer.png" alt="開發者 Roy Chen">
+      <div class="day-sum" id="daySum"></div>
+      <div class="expr" id="expr"></div>
+      <div class="amount" id="amount">$ 0</div>
+    </div>
+
+    <div class="quick" id="quick"></div>
+    <div class="cats" id="cats"></div>
+
+    <input class="field" id="note" type="text" maxlength="60" placeholder="備註（可不填）" autocomplete="off" enterkeyhint="done">
+
+    <div class="keypad" id="keypad">
+      <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button><button data-k="del" class="fn" aria-label="刪除一格">⌫</button>
+      <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button><button data-k="+" class="fn">+</button>
+      <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button><button data-k="-" class="fn">−</button>
+      <button data-k=".">.</button><button data-k="0">0</button><button data-k="00">00</button><button data-k="ok" class="ok">完成</button>
+    </div>
+  </section>
+
+  <!-- 明細 -->
+  <section id="view-list" class="view">
+    <header class="month-head">
+      <button class="icon-btn" data-month="-1" aria-label="上個月">‹</button>
+      <h1 class="month-label"></h1>
+      <button class="icon-btn" data-month="1" aria-label="下個月">›</button>
+    </header>
+    <div class="totals">
+      <div><small>支出</small><b id="sumOut" class="out"></b></div>
+      <div><small>收入</small><b id="sumIn" class="in"></b></div>
+      <div><small>結餘</small><b id="sumNet"></b></div>
+    </div>
+    <input class="field search" id="search" type="search" placeholder="搜尋本月的分類或備註" autocomplete="off">
+    <div id="list"></div>
+  </section>
+
+  <!-- 統計 -->
+  <section id="view-stats" class="view">
+    <header class="month-head">
+      <button class="icon-btn" data-month="-1" aria-label="上個月">‹</button>
+      <h1 class="month-label"></h1>
+      <button class="icon-btn" data-month="1" aria-label="下個月">›</button>
+    </header>
+    <div class="seg wide" id="statSeg">
+      <button data-t="out" class="on">支出</button>
+      <button data-t="in">收入</button>
+    </div>
+    <div class="card" id="donutCard">
+      <div id="donut"></div>
+      <div id="catRank"></div>
+    </div>
+    <div class="card">
+      <div class="card-title">每天金額</div>
+      <div id="dailyChart"></div>
+    </div>
+    <div class="card">
+      <div class="card-title">近 6 個月（支出／收入）</div>
+      <div id="trendChart"></div>
+    </div>
+  </section>
+
+  <!-- 設定 -->
+  <section id="view-set" class="view">
+    <h1 class="page-title">設定</h1>
+    <div class="card">
+      <div class="card-title">常用快捷</div>
+      <div id="shortcutList"></div>
+      <p class="hint">新增方式：在「記帳」頁輸入金額、選分類（備註會當作名稱），按「＋存快捷」。</p>
+    </div>
+    <div class="card">
+      <div class="card-title">備份與匯出</div>
+      <button class="row-btn" id="btnJson"><span>匯出備份（JSON）</span><small id="backupInfo"></small></button>
+      <button class="row-btn" id="btnImport"><span>匯入備份</span><small>與現有紀錄合併</small></button>
+      <button class="row-btn" id="btnCsv"><span>匯出 CSV</span><small>可用 Excel 開啟</small></button>
+      <input type="file" id="importFile" accept=".json,.txt,application/json,text/plain" hidden>
+      <p class="hint">紀錄只存在這支手機的瀏覽器裡，換手機、清除網站資料或刪除 App 前請先匯出備份。</p>
+    </div>
+    <div class="card">
+      <div class="card-title">安裝到手機主畫面</div>
+      <p class="hint">iPhone：用 Safari 打開網址 →「分享」→「加入主畫面」。<br>Android：用 Chrome 打開 → 右上角選單 →「安裝應用程式」。<br>之後固定從主畫面圖示開啟（瀏覽器分頁與主畫面 App 的資料可能分開）。</p>
+    </div>
+    <div class="card">
+      <button class="row-btn danger" id="btnClear"><span>清除全部資料</span><small id="countInfo"></small></button>
+    </div>
+    <footer class="about">
+      <span id="version"></span>
+      <img src="assets/developer.png" alt="開發者 Roy Chen">
+    </footer>
+  </section>
+</main>
+
+<nav class="tabbar" id="tabbar">
+  <button data-view="add" class="on"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>記帳</button>
+  <button data-view="list"><svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>明細</button>
+  <button data-view="stats"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9h-9zM15 2.5A8 8 0 0 1 21.5 9H15z"/></svg>統計</button>
+  <button data-view="set"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>設定</button>
+</nav>
+
+<!-- 修改紀錄 -->
+<div class="backdrop" id="backdrop" hidden>
+  <form class="sheet" id="editForm" novalidate>
+    <div class="sheet-head">
+      <button type="button" class="text-btn" id="editCancel">取消</button>
+      <b>修改紀錄</b>
+      <button type="submit" class="text-btn strong">儲存</button>
+    </div>
+    <div class="seg wide" id="editSeg">
+      <button type="button" data-t="out">支出</button>
+      <button type="button" data-t="in">收入</button>
+    </div>
+    <label class="form-row">金額<input class="field" id="editAmt" type="text" inputmode="decimal" autocomplete="off"></label>
+    <label class="form-row">日期<input class="field" id="editDate" type="date"></label>
+    <div class="cats" id="editCats"></div>
+    <label class="form-row">備註<input class="field" id="editNote" type="text" maxlength="60" autocomplete="off"></label>
+    <button type="button" class="row-btn danger center" id="editDelete">刪除這筆</button>
+  </form>
+</div>
+
+<div class="toast" id="toast" role="status" hidden><span id="toastText"></span><button id="toastUndo" hidden>復原</button></div>
+
+<script src="app.js"></script>
+</body>
+</html>
