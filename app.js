@@ -1,6 +1,6 @@
 'use strict';
 
-const VERSION = '1.0.1';
+const VERSION = '1.1.0';
 const KEY = 'money-log-v1';
 const MAX_CENTS = 99999999999; // 999,999,999.99
 
@@ -8,14 +8,15 @@ const MAX_CENTS = 99999999999; // 999,999,999.99
 const CATS = {
   out: [
     ['food', '餐飲', '🍜', '#F0803C'], ['move', '交通', '🚌', '#3B82C4'], ['shop', '購物', '🛍️', '#D9578F'], ['fun', '娛樂', '🎮', '#8B6FD6'],
-    ['home', '居家', '🏠', '#2E9E83'], ['med', '醫療', '💊', '#E05252'], ['edu', '學習', '📚', '#B98A1E'], ['etc', '其他', '📦', '#8A8F98'],
+    ['home', '居家', '🏠', '#2E9E83'], ['med', '醫療', '💊', '#E05252'], ['edu', '學習', '📚', '#B98A1E'], ['card', '信用卡', '💳', '#4756C9'],
+    ['etc', '其他', '📦', '#8A8F98'],
   ],
   in: [
     ['salary', '薪水', '💼', '#148A5E'], ['bonus', '獎金', '🏆', '#D69E1E'], ['invest', '投資', '📈', '#3B82C4'], ['side', '兼職', '🛠️', '#8B6FD6'],
     ['interest', '利息', '🏦', '#2E9E83'], ['gift', '紅包', '🧧', '#E05252'], ['refund', '退款', '↩️', '#F0803C'], ['etcin', '其他', '💰', '#8A8F98'],
   ],
 };
-const catOf = (type, id) => CATS[type].find((c) => c[0] === id) || CATS[type][7];
+const catOf = (type, id) => CATS[type].find((c) => c[0] === id) || CATS[type][CATS[type].length - 1]; // 找不到就歸「其他」（放最後一個）
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -148,6 +149,7 @@ let lastToday = todayKey();
 const form = { date: lastToday, type: 'out', cat: { out: 'food', in: 'salary' }, expr: '' };
 
 function renderCats(el, type, selected) {
+  el.classList.toggle('five', CATS[type].length > 8); // 超過 8 個改 5 欄，維持兩列
   el.innerHTML = CATS[type].map(([id, name, icon]) =>
     `<button type="button" data-c="${id}" class="${id === selected ? 'on' : ''}" aria-pressed="${id === selected}"><span>${icon}</span>${name}</button>`).join('');
 }
