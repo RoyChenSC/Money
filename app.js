@@ -1,6 +1,6 @@
 'use strict';
 
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const KEY = 'money-log-v1';
 const MAX_CENTS = 99999999999; // 999,999,999.99
 
@@ -17,6 +17,10 @@ const CATS = {
   ],
 };
 const catOf = (type, id) => CATS[type].find((c) => c[0] === id) || CATS[type][CATS[type].length - 1]; // 找不到就歸「其他」（放最後一個）
+// 餐飲的時段（可不選），存成文字
+const MEALS = ['早餐', '午餐', '晚餐', '下午茶', '宵夜', '點心', '酒類'];
+const hasMeal = (type, cat) => type === 'out' && cat === 'food';
+const catName = (r) => catOf(r.type, r.cat)[1] + (r.meal ? `・${r.meal}` : '');
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -70,6 +74,7 @@ function cleanItem(x) {
     id: typeof x.id === 'string' && x.id ? x.id : uid(),
     type: x.type, cat: catOf(x.type, x.cat)[0], amt: x.amt,
     note: typeof x.note === 'string' ? x.note.slice(0, 60) : '',
+    meal: hasMeal(x.type, x.cat) && MEALS.includes(x.meal) ? x.meal : '',
   };
 }
 function cleanRecord(x) {
@@ -118,7 +123,7 @@ function merge(raw) {
     map.set(r.id, r);
   });
   data.records = [...map.values()];
-  const sig = (s) => [s.type, s.cat, s.amt, s.note].join('|');
+  const sig = (s) => [s.type, s.cat, s.amt, s.note, s.meal].join('|');
   const have = new Set(data.shortcuts.map(sig));
   inc.shortcuts.forEach((s) => { if (!have.has(sig(s))) { data.shortcuts.push(s); have.add(sig(s)); } });
   return { added, updated, skipped: raw.records.length - inc.records.length };
@@ -128,8 +133,8 @@ function csvText() {
   // 開頭是 = + - @ 等字元的文字會被 Excel 當公式，前面加單引號
   const cell = (v) => { let s = String(v); if (/^[=+\-@\t\r＝＋－＠]/.test(s)) s = `'${s}`; return `"${s.replace(/"/g, '""')}"`; };
   const rows = [...data.records].sort((a, b) => a.date.localeCompare(b.date) || a.t - b.t)
-    .map((r) => [cell(r.date), cell(r.type === 'out' ? '支出' : '收入'), cell(catOf(r.type, r.cat)[1]), r.amt / 100, cell(r.note)].join(','));
-  return '\uFEFF' + ['日期,類型,分類,金額,備註', ...rows].join('\r\n') + '\r\n';
+    .map((r) => [cell(r.date), cell(r.type === 'out' ? '支出' : '收入'), cell(catOf(r.type, r.cat)[1]), r.amt / 100, cell(r.note), cell(r.meal)].join(','));
+  return '\uFEFF' + ['日期,類型,分類,金額,備註,餐別', ...rows].join('\r\n') + '\r\n';
 }
 
 // ---------- 提示 ----------
@@ -146,13 +151,19 @@ $('#toastUndo').addEventListener('click', () => { const f = undoFn; undoFn = nul
 
 // ---------- 記帳頁 ----------
 let lastToday = todayKey();
-const form = { date: lastToday, type: 'out', cat: { out: 'food', in: 'salary' }, expr: '' };
+const form = { date: lastToday, type: 'out', cat: { out: 'food', in: 'salary' }, expr: '', meal: '' };
 
 function renderCats(el, type, selected) {
   el.classList.toggle('five', CATS[type].length > 8); // 超過 8 個改 5 欄，維持兩列
   el.innerHTML = CATS[type].map(([id, name, icon]) =>
     `<button type="button" data-c="${id}" class="${id === selected ? 'on' : ''}" aria-pressed="${id === selected}"><span>${icon}</span>${name}</button>`).join('');
 }
+// 只有支出的餐飲才顯示時段；再點一次同一個可取消
+function renderMeals(el, type, cat, selected) {
+  el.hidden = !hasMeal(type, cat);
+  el.innerHTML = MEALS.map((m) => `<button type="button" data-m="${m}" class="${m === selected ? 'on' : ''}" aria-pressed="${m === selected}">${m}</button>`).join('');
+}
+const pickMeal = (e, cur) => { const b = e.target.closest('button'); return b ? (b.dataset.m === cur ? '' : b.dataset.m) : null; };
 const setSeg = (el, type) => el.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.t === type));
 const sum = (list, type) => list.reduce((s, r) => s + (r.type === type ? r.amt : 0), 0);
 
@@ -173,18 +184,20 @@ function renderAdd() {
   const day = data.records.filter((r) => r.date === form.date);
   $('#daySum').textContent = `當日支出 ${money(sum(day, 'out'))}` + (sum(day, 'in') ? `・收入 ${money(sum(day, 'in'))}` : '');
   $('#quick').innerHTML = data.shortcuts.filter((s) => s.type === form.type)
-    .map((s) => `<button data-s="${esc(s.id)}">${catOf(s.type, s.cat)[2]} ${esc(s.note || catOf(s.type, s.cat)[1])} ${money(s.amt)}</button>`).join('')
+    .map((s) => `<button data-s="${esc(s.id)}">${catOf(s.type, s.cat)[2]} ${esc(s.note || catName(s))} ${money(s.amt)}</button>`).join('')
     + '<button class="add" id="addShortcut">＋存快捷</button>';
   renderCats($('#cats'), form.type, form.cat[form.type]);
+  renderMeals($('#meals'), form.type, form.cat[form.type], form.meal);
   renderAmount();
 }
+const curMeal = () => (hasMeal(form.type, form.cat[form.type]) ? form.meal : '');
 
 function addRecord(item, message) {
-  const r = { id: uid(), type: item.type, cat: item.cat, amt: item.amt, note: item.note, date: form.date, t: Date.now() };
+  const r = { id: uid(), type: item.type, cat: item.cat, amt: item.amt, note: item.note, meal: item.meal || '', date: form.date, t: Date.now() };
   data.records.push(r);
   if (!persist()) { data.records.pop(); return false; }
   renderAdd();
-  toast(message || `已記錄 ${catOf(r.type, r.cat)[1]} ${money(r.amt)}`, () => {
+  toast(message || `已記錄 ${catName(r)} ${money(r.amt)}`, () => {
     data.records = data.records.filter((x) => x.id !== r.id);
     persist(); render(); toast('已復原');
   });
@@ -195,15 +208,16 @@ function press(k) {
   if (k !== 'ok') { form.expr = pressKey(form.expr, k); renderAmount(); return; }
   const amt = calc(form.expr);
   if (!validAmt(amt)) { toast(form.expr ? '金額要大於 0（上限 9 億）' : '請先輸入金額'); return; }
-  const item = { type: form.type, cat: form.cat[form.type], amt, note: $('#note').value.trim() };
-  const expr = form.expr; const note = $('#note').value;
-  form.expr = ''; $('#note').value = '';
-  if (!addRecord(item)) { form.expr = expr; $('#note').value = note; renderAmount(); }
+  const item = { type: form.type, cat: form.cat[form.type], amt, note: $('#note').value.trim(), meal: curMeal() };
+  const expr = form.expr; const note = $('#note').value; const meal = form.meal;
+  form.expr = ''; form.meal = ''; $('#note').value = '';
+  if (!addRecord(item)) { form.expr = expr; form.meal = meal; $('#note').value = note; renderAdd(); }
 }
 
 $('#keypad').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) press(b.dataset.k); });
 $('#typeSeg').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { form.type = b.dataset.t; renderAdd(); } });
-$('#cats').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { form.cat[form.type] = b.dataset.c; renderCats($('#cats'), form.type, b.dataset.c); } });
+$('#cats').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { form.cat[form.type] = b.dataset.c; renderCats($('#cats'), form.type, b.dataset.c); renderMeals($('#meals'), form.type, b.dataset.c, form.meal); } });
+$('#meals').addEventListener('click', (e) => { const m = pickMeal(e, form.meal); if (m !== null) { form.meal = m; renderMeals($('#meals'), form.type, form.cat[form.type], m); } });
 $('#prevDay').addEventListener('click', () => { form.date = addDays(form.date, -1); renderAdd(); });
 $('#nextDay').addEventListener('click', () => { form.date = addDays(form.date, 1); renderAdd(); });
 // 電腦版 Chrome／Edge 點到輸入框時直接開日曆（手機瀏覽器本來就會開）
@@ -216,14 +230,14 @@ $('#quick').addEventListener('click', (e) => {
   if (b.id === 'addShortcut') {
     const amt = calc(form.expr);
     if (!validAmt(amt)) { toast('先輸入金額、選分類，再按「＋存快捷」'); return; }
-    data.shortcuts.push({ id: uid(), type: form.type, cat: form.cat[form.type], amt, note: $('#note').value.trim() });
+    data.shortcuts.push({ id: uid(), type: form.type, cat: form.cat[form.type], amt, note: $('#note').value.trim(), meal: curMeal() });
     if (!persist()) { data.shortcuts.pop(); return; }
-    form.expr = ''; $('#note').value = '';
+    form.expr = ''; form.meal = ''; $('#note').value = '';
     renderAdd(); toast('已存成快捷，之後點一下就記一筆');
     return;
   }
   const s = data.shortcuts.find((x) => x.id === b.dataset.s);
-  if (s) addRecord(s, `已記錄 ${s.note || catOf(s.type, s.cat)[1]} ${money(s.amt)}（${dayText(form.date)}）`);
+  if (s) addRecord(s, `已記錄 ${s.note || catName(s)} ${money(s.amt)}（${dayText(form.date)}）`);
 });
 // 電腦上可直接用鍵盤輸入
 document.addEventListener('keydown', (e) => {
@@ -243,7 +257,7 @@ function renderList() {
   $('#sumIn').textContent = money(inc);
   $('#sumNet').textContent = money(inc - out);
   const q = $('#search').value.trim().toLowerCase();
-  const shown = all.filter((r) => !q || `${catOf(r.type, r.cat)[1]} ${r.note}`.toLowerCase().includes(q))
+  const shown = all.filter((r) => !q || `${catName(r)} ${r.note}`.toLowerCase().includes(q))
     .sort((a, b) => b.date.localeCompare(a.date) || b.t - a.t);
   const days = new Map();
   shown.forEach((r) => { if (!days.has(r.date)) days.set(r.date, []); days.get(r.date).push(r); });
@@ -251,8 +265,8 @@ function renderList() {
     const o = sum(rs, 'out'); const i = sum(rs, 'in');
     return `<div class="day-row"><span class="dr-date">${dayText(k)}<button class="day-add" data-add="${k}" aria-label="在 ${dayText(k)} 記一筆">＋記一筆</button></span><span>${o ? `支出 ${money(o)}` : ''}${o && i ? '・' : ''}${i ? `收入 ${money(i)}` : ''}</span></div><div class="records">`
       + rs.map((r) => {
-        const [, name, icon] = catOf(r.type, r.cat);
-        return `<button class="rec" data-id="${esc(r.id)}"><span class="ic">${icon}</span><span class="mid">${name}<small>${esc(r.note)}</small></span><b class="${r.type}">${r.type === 'out' ? '-' : '+'}${money(r.amt)}</b></button>`;
+        const icon = catOf(r.type, r.cat)[2];
+        return `<button class="rec" data-id="${esc(r.id)}"><span class="ic">${icon}</span><span class="mid">${catName(r)}<small>${esc(r.note)}</small></span><b class="${r.type}">${r.type === 'out' ? '-' : '+'}${money(r.amt)}</b></button>`;
       }).join('') + '</div>';
   }).join('') || `<div class="empty">${q ? '找不到符合的紀錄' : '這個月還沒有紀錄'}</div>`;
 }
@@ -269,6 +283,7 @@ function openEdit(id) {
   $('#editNote').value = r.note;
   setSeg($('#editSeg'), r.type);
   renderCats($('#editCats'), r.type, r.cat);
+  renderMeals($('#editMeals'), r.type, r.cat, r.meal);
   $('#backdrop').hidden = false;
 }
 const closeEdit = () => { $('#backdrop').hidden = true; editing = null; };
@@ -289,8 +304,10 @@ $('#editSeg').addEventListener('click', (e) => {
   if (!b || b.dataset.t === editing.type) return;
   editing.type = b.dataset.t; editing.cat = CATS[editing.type][0][0];
   setSeg($('#editSeg'), editing.type); renderCats($('#editCats'), editing.type, editing.cat);
+  renderMeals($('#editMeals'), editing.type, editing.cat, editing.meal);
 });
-$('#editCats').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { editing.cat = b.dataset.c; renderCats($('#editCats'), editing.type, editing.cat); } });
+$('#editCats').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { editing.cat = b.dataset.c; renderCats($('#editCats'), editing.type, editing.cat); renderMeals($('#editMeals'), editing.type, editing.cat, editing.meal); } });
+$('#editMeals').addEventListener('click', (e) => { const m = pickMeal(e, editing.meal); if (m !== null) { editing.meal = m; renderMeals($('#editMeals'), editing.type, editing.cat, m); } });
 $('#editForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const amt = calc($('#editAmt').value);
@@ -298,7 +315,7 @@ $('#editForm').addEventListener('submit', (e) => {
   if (!validAmt(amt)) { toast('金額格式不對（要大於 0，最多兩位小數）'); return; }
   if (!isDate(date)) { toast('請選擇日期'); return; }
   const i = data.records.findIndex((x) => x.id === editing.id);
-  if (i >= 0) data.records[i] = { ...editing, amt, date, note: $('#editNote').value.trim(), t: Date.now() };
+  if (i >= 0) data.records[i] = { ...editing, amt, date, note: $('#editNote').value.trim(), meal: hasMeal(editing.type, editing.cat) ? editing.meal : '', t: Date.now() };
   persist(); closeEdit(); render(); toast('已儲存');
 });
 $('#editDelete').addEventListener('click', () => {
@@ -359,8 +376,8 @@ $$('[data-month]').forEach((b) => b.addEventListener('click', () => { month = ad
 // ---------- 設定 ----------
 function renderSettings() {
   $('#shortcutList').innerHTML = data.shortcuts.map((s) => {
-    const [, name, icon] = catOf(s.type, s.cat);
-    return `<div class="sc-row"><span>${icon} ${esc(s.note || name)}　<b class="${s.type}">${money(s.amt)}</b></span><button data-s="${esc(s.id)}">移除</button></div>`;
+    const icon = catOf(s.type, s.cat)[2];
+    return `<div class="sc-row"><span>${icon} ${esc(s.note || catName(s))}　<b class="${s.type}">${money(s.amt)}</b></span><button data-s="${esc(s.id)}">移除</button></div>`;
   }).join('') || '<div class="empty">還沒有快捷</div>';
   $('#backupInfo').textContent = data.lastBackup ? `上次：${data.lastBackup}` : '尚未備份過';
   $('#countInfo').textContent = `目前 ${data.records.length} 筆`;
