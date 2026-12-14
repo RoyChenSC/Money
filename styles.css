@@ -66,6 +66,10 @@ main { max-width: 520px; margin: 0 auto; }
 .date-nav { display: flex; align-items: center; min-width: 0; }
 .icon-btn:disabled { opacity: .25; }
 .date-pick { position: relative; font-weight: 600; font-size: 16px; padding: 6px 2px; white-space: nowrap; }
+.date-pick { display: flex; align-items: center; gap: 5px; padding: 4px 8px; border-radius: 10px; background: var(--surface-2); }
+.date-pick:active { opacity: .7; }
+.cal-ic { width: 20px; height: 20px; flex: none; color: var(--accent); stroke-width: 2; }
+.date-nav .icon-btn { width: 32px; }
 .date-pick input { position: absolute; inset: 0; width: 100%; opacity: 0; font-size: 16px; }
 .date-pick input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; }
 .amount-box { position: relative; text-align: right; padding: 0 4px; }
@@ -114,7 +118,10 @@ main { max-width: 520px; margin: 0 auto; }
 .totals small { display: block; font-size: 12px; color: var(--muted); }
 .totals b { display: block; font-size: 17px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .search { margin-bottom: 12px; background: var(--surface); }
-.day-row { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin: 14px 4px 6px; gap: 8px; }
+.day-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; font-size: 12px; color: var(--muted); margin: 14px 4px 6px; gap: 4px 8px; }
+.dr-date { display: flex; align-items: center; gap: 8px; }
+.day-add { padding: 3px 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: var(--accent); font-size: 12px; font-weight: 600; }
+.day-add:active { background: var(--surface-2); }
 .records { background: var(--surface); border-radius: 16px; box-shadow: var(--shadow); overflow: hidden; }
 .rec { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; text-align: left; border-top: 1px solid var(--line); }
 .rec:first-child { border-top: 0; }

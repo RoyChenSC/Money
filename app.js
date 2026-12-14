@@ -1,6 +1,6 @@
 'use strict';
 
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const KEY = 'money-log-v1';
 const MAX_CENTS = 99999999999; // 999,999,999.99
 
@@ -206,6 +206,8 @@ $('#typeSeg').addEventListener('click', (e) => { const b = e.target.closest('but
 $('#cats').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { form.cat[form.type] = b.dataset.c; renderCats($('#cats'), form.type, b.dataset.c); } });
 $('#prevDay').addEventListener('click', () => { form.date = addDays(form.date, -1); renderAdd(); });
 $('#nextDay').addEventListener('click', () => { form.date = addDays(form.date, 1); renderAdd(); });
+// 電腦版 Chrome／Edge 點到輸入框時直接開日曆（手機瀏覽器本來就會開）
+$('#dateInput').addEventListener('click', (e) => { try { e.target.showPicker(); } catch (_) { /* 不支援就用原生行為 */ } });
 $('#dateInput').addEventListener('change', (e) => { form.date = isDate(e.target.value) ? e.target.value : todayKey(); renderAdd(); });
 $('#note').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) e.target.blur(); });
 $('#quick').addEventListener('click', (e) => {
@@ -247,7 +249,7 @@ function renderList() {
   shown.forEach((r) => { if (!days.has(r.date)) days.set(r.date, []); days.get(r.date).push(r); });
   $('#list').innerHTML = [...days].map(([k, rs]) => {
     const o = sum(rs, 'out'); const i = sum(rs, 'in');
-    return `<div class="day-row"><span>${dayText(k)}</span><span>${o ? `支出 ${money(o)}` : ''}${o && i ? '・' : ''}${i ? `收入 ${money(i)}` : ''}</span></div><div class="records">`
+    return `<div class="day-row"><span class="dr-date">${dayText(k)}<button class="day-add" data-add="${k}" aria-label="在 ${dayText(k)} 記一筆">＋記一筆</button></span><span>${o ? `支出 ${money(o)}` : ''}${o && i ? '・' : ''}${i ? `收入 ${money(i)}` : ''}</span></div><div class="records">`
       + rs.map((r) => {
         const [, name, icon] = catOf(r.type, r.cat);
         return `<button class="rec" data-id="${esc(r.id)}"><span class="ic">${icon}</span><span class="mid">${name}<small>${esc(r.note)}</small></span><b class="${r.type}">${r.type === 'out' ? '-' : '+'}${money(r.amt)}</b></button>`;
@@ -270,7 +272,16 @@ function openEdit(id) {
   $('#backdrop').hidden = false;
 }
 const closeEdit = () => { $('#backdrop').hidden = true; editing = null; };
-$('#list').addEventListener('click', (e) => { const b = e.target.closest('.rec'); if (b) openEdit(b.dataset.id); });
+$('#list').addEventListener('click', (e) => {
+  const add = e.target.closest('[data-add]');
+  if (add) { // 跳到記帳頁，日期設成這一天
+    form.date = add.dataset.add; form.type = 'out';
+    $('#tabbar [data-view="add"]').click();
+    toast(`記到 ${dayText(form.date)}`);
+    return;
+  }
+  const b = e.target.closest('.rec'); if (b) openEdit(b.dataset.id);
+});
 $('#editCancel').addEventListener('click', closeEdit);
 $('#backdrop').addEventListener('click', (e) => { if (e.target.id === 'backdrop') closeEdit(); });
 $('#editSeg').addEventListener('click', (e) => {
