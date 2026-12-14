@@ -1,6 +1,6 @@
 'use strict';
 
-const VERSION = '1.3.0';
+const VERSION = '1.3.1';
 const KEY = 'money-log-v1';
 const MAX_CENTS = 99999999999; // 999,999,999.99
 
@@ -18,7 +18,7 @@ const CATS = {
 };
 const catOf = (type, id) => CATS[type].find((c) => c[0] === id) || CATS[type][CATS[type].length - 1]; // 找不到就歸「其他」（放最後一個）
 // 餐飲的時段（可不選），存成文字
-const MEALS = ['早餐', '午餐', '晚餐', '下午茶', '宵夜', '點心', '酒類'];
+const MEALS = ['早餐', '午餐', '晚餐', '下午茶', '宵夜', '點心', '酒類', '水果'];
 const hasMeal = (type, cat) => type === 'out' && cat === 'food';
 const catName = (r) => catOf(r.type, r.cat)[1] + (r.meal ? `・${r.meal}` : '');
 
