@@ -1,6 +1,6 @@
 'use strict';
 
-const VERSION = '1.3.1';
+const VERSION = '1.3.2';
 const KEY = 'money-log-v1';
 const MAX_CENTS = 99999999999; // 999,999,999.99
 
@@ -79,8 +79,10 @@ function cleanItem(x) {
 }
 function cleanRecord(x) {
   const r = cleanItem(x);
-  return r && isDate(x.date) ? { ...r, date: x.date, t: Number(x.t) || 0 } : null;
+  return r && isDate(x.date) ? { ...r, date: x.date, t: Number(x.t) || 0, u: Number(x.u) || 0 } : null;
 }
+// t：建立時間（明細排序用）；u：最後修改時間。匯入時用較晚的那個判斷哪筆比較新
+const ver = (r) => Math.max(r.t || 0, r.u || 0);
 function normalize(raw) {
   return {
     records: (Array.isArray(raw.records) ? raw.records : []).map(cleanRecord).filter(Boolean),
@@ -119,7 +121,7 @@ function merge(raw) {
   let added = 0; let updated = 0;
   inc.records.forEach((r) => {
     const old = map.get(r.id);
-    if (!old) added++; else if (r.t > old.t) updated++; else return;
+    if (!old) added++; else if (ver(r) > ver(old)) updated++; else return;
     map.set(r.id, r);
   });
   data.records = [...map.values()];
@@ -315,14 +317,19 @@ $('#editForm').addEventListener('submit', (e) => {
   if (!validAmt(amt)) { toast('金額格式不對（要大於 0，最多兩位小數）'); return; }
   if (!isDate(date)) { toast('請選擇日期'); return; }
   const i = data.records.findIndex((x) => x.id === editing.id);
-  if (i >= 0) data.records[i] = { ...editing, amt, date, note: $('#editNote').value.trim(), meal: hasMeal(editing.type, editing.cat) ? editing.meal : '', t: Date.now() };
-  persist(); closeEdit(); render(); toast('已儲存');
+  if (i < 0) { closeEdit(); render(); toast('這筆紀錄已不存在'); return; }
+  const old = data.records[i];
+  // 保留建立時間 t，明細順序才不會因為修改而變動
+  data.records[i] = { ...editing, amt, date, note: $('#editNote').value.trim(), meal: hasMeal(editing.type, editing.cat) ? editing.meal : '', u: Date.now() };
+  if (!persist()) { data.records[i] = old; return; } // 存檔失敗：還原並保留修改畫面
+  closeEdit(); render(); toast('已儲存');
 });
 $('#editDelete').addEventListener('click', () => {
   const i = data.records.findIndex((x) => x.id === editing.id);
   if (i < 0) { closeEdit(); return; }
   const [gone] = data.records.splice(i, 1);
-  persist(); closeEdit(); render();
+  if (!persist()) { data.records.splice(i, 0, gone); return; }
+  closeEdit(); render();
   toast('已刪除', () => { data.records.push(gone); persist(); render(); toast('已復原'); });
 });
 
@@ -389,8 +396,12 @@ $('#shortcutList').addEventListener('click', (e) => {
   const i = data.shortcuts.findIndex((s) => s.id === b.dataset.s);
   if (i < 0) return;
   const [gone] = data.shortcuts.splice(i, 1);
+  const nextId = data.shortcuts[i] ? data.shortcuts[i].id : null; // 記住原本排在它後面的那個
   persist(); renderSettings();
-  toast('已移除快捷', () => { data.shortcuts.splice(i, 0, gone); persist(); render(); });
+  toast('已移除快捷', () => {
+    const j = nextId ? data.shortcuts.findIndex((s) => s.id === nextId) : -1;
+    data.shortcuts.splice(j < 0 ? data.shortcuts.length : j, 0, gone); persist(); render();
+  });
 });
 
 // 手機上用分享選單存檔，不支援時改用下載。回傳 false 表示使用者取消
