@@ -1,6 +1,6 @@
 'use strict';
 
-const VERSION = '1.3.2';
+const VERSION = '1.4.0';
 const KEY = 'money-log-v1';
 const MAX_CENTS = 99999999999; // 999,999,999.99
 
@@ -17,9 +17,11 @@ const CATS = {
   ],
 };
 const catOf = (type, id) => CATS[type].find((c) => c[0] === id) || CATS[type][CATS[type].length - 1]; // 找不到就歸「其他」（放最後一個）
-// 餐飲的時段（可不選），存成文字
+// 支出分類的細項（可不選），存成文字；欄位沿用舊名 meal，舊資料相容
 const MEALS = ['早餐', '午餐', '晚餐', '下午茶', '宵夜', '點心', '酒類', '水果'];
-const hasMeal = (type, cat) => type === 'out' && cat === 'food';
+const SUBS = { food: MEALS, card: ['台新', '國泰', '中信', '玉山'] };
+const subsOf = (type, cat) => (type === 'out' && SUBS[cat]) || [];
+const okSub = (type, cat, m) => (subsOf(type, cat).includes(m) ? m : '');
 const catName = (r) => catOf(r.type, r.cat)[1] + (r.meal ? `・${r.meal}` : '');
 
 const $ = (s) => document.querySelector(s);
@@ -74,7 +76,7 @@ function cleanItem(x) {
     id: typeof x.id === 'string' && x.id ? x.id : uid(),
     type: x.type, cat: catOf(x.type, x.cat)[0], amt: x.amt,
     note: typeof x.note === 'string' ? x.note.slice(0, 60) : '',
-    meal: hasMeal(x.type, x.cat) && MEALS.includes(x.meal) ? x.meal : '',
+    meal: okSub(x.type, x.cat, x.meal),
   };
 }
 function cleanRecord(x) {
@@ -136,7 +138,7 @@ function csvText() {
   const cell = (v) => { let s = String(v); if (/^[=+\-@\t\r＝＋－＠]/.test(s)) s = `'${s}`; return `"${s.replace(/"/g, '""')}"`; };
   const rows = [...data.records].sort((a, b) => a.date.localeCompare(b.date) || a.t - b.t)
     .map((r) => [cell(r.date), cell(r.type === 'out' ? '支出' : '收入'), cell(catOf(r.type, r.cat)[1]), r.amt / 100, cell(r.note), cell(r.meal)].join(','));
-  return '\uFEFF' + ['日期,類型,分類,金額,備註,餐別', ...rows].join('\r\n') + '\r\n';
+  return '\uFEFF' + ['日期,類型,分類,金額,備註,細項', ...rows].join('\r\n') + '\r\n';
 }
 
 // ---------- 提示 ----------
@@ -160,10 +162,11 @@ function renderCats(el, type, selected) {
   el.innerHTML = CATS[type].map(([id, name, icon]) =>
     `<button type="button" data-c="${id}" class="${id === selected ? 'on' : ''}" aria-pressed="${id === selected}"><span>${icon}</span>${name}</button>`).join('');
 }
-// 只有支出的餐飲才顯示時段；再點一次同一個可取消
+// 有細項的分類（餐飲、信用卡）才顯示；再點一次同一個可取消
 function renderMeals(el, type, cat, selected) {
-  el.hidden = !hasMeal(type, cat);
-  el.innerHTML = MEALS.map((m) => `<button type="button" data-m="${m}" class="${m === selected ? 'on' : ''}" aria-pressed="${m === selected}">${m}</button>`).join('');
+  const list = subsOf(type, cat);
+  el.hidden = !list.length;
+  el.innerHTML = list.map((m) => `<button type="button" data-m="${m}" class="${m === selected ? 'on' : ''}" aria-pressed="${m === selected}">${m}</button>`).join('');
 }
 const pickMeal = (e, cur) => { const b = e.target.closest('button'); return b ? (b.dataset.m === cur ? '' : b.dataset.m) : null; };
 const setSeg = (el, type) => el.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.t === type));
@@ -192,7 +195,7 @@ function renderAdd() {
   renderMeals($('#meals'), form.type, form.cat[form.type], form.meal);
   renderAmount();
 }
-const curMeal = () => (hasMeal(form.type, form.cat[form.type]) ? form.meal : '');
+const curMeal = () => okSub(form.type, form.cat[form.type], form.meal);
 
 function addRecord(item, message) {
   const r = { id: uid(), type: item.type, cat: item.cat, amt: item.amt, note: item.note, meal: item.meal || '', date: form.date, t: Date.now() };
@@ -320,7 +323,7 @@ $('#editForm').addEventListener('submit', (e) => {
   if (i < 0) { closeEdit(); render(); toast('這筆紀錄已不存在'); return; }
   const old = data.records[i];
   // 保留建立時間 t，明細順序才不會因為修改而變動
-  data.records[i] = { ...editing, amt, date, note: $('#editNote').value.trim(), meal: hasMeal(editing.type, editing.cat) ? editing.meal : '', u: Date.now() };
+  data.records[i] = { ...editing, amt, date, note: $('#editNote').value.trim(), meal: okSub(editing.type, editing.cat, editing.meal), u: Date.now() };
   if (!persist()) { data.records[i] = old; return; } // 存檔失敗：還原並保留修改畫面
   closeEdit(); render(); toast('已儲存');
 });
