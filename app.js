@@ -1,6 +1,6 @@
 'use strict';
 
-const VERSION = '1.6.0';
+const VERSION = '1.7.0';
 const KEY = 'money-log-v1';
 const MAX_CENTS = 99999999999; // 999,999,999.99
 
@@ -19,7 +19,7 @@ const CATS = {
 const catOf = (type, id) => CATS[type].find((c) => c[0] === id) || CATS[type][CATS[type].length - 1]; // 找不到就歸「其他」（放最後一個）
 // 支出分類的細項（可不選），存成文字；欄位沿用舊名 meal，舊資料相容
 const MEALS = ['早餐', '午餐', '晚餐', '下午茶', '宵夜', '點心', '酒類', '水果'];
-const SUBS = { food: MEALS, home: ['房租', '電信費'], card: ['台新', '國泰', '中信', '玉山'] };
+const SUBS = { food: MEALS, shop: ['網購', '實體店面'], home: ['房租', '電信費'], card: ['台新', '國泰', '中信', '玉山'] };
 const subsOf = (type, cat) => (type === 'out' && SUBS[cat]) || [];
 const okSub = (type, cat, m) => (subsOf(type, cat).includes(m) ? m : '');
 const catName = (r) => catOf(r.type, r.cat)[1] + (r.meal ? `・${r.meal}` : '');
@@ -162,7 +162,7 @@ function renderCats(el, type, selected) {
   el.innerHTML = CATS[type].map(([id, name, icon]) =>
     `<button type="button" data-c="${id}" class="${id === selected ? 'on' : ''}" aria-pressed="${id === selected}"><span>${icon}</span>${name}</button>`).join('');
 }
-// 有細項的分類（餐飲、居家、信用卡）才顯示；再點一次同一個可取消
+// 有細項的分類（餐飲、購物、居家、信用卡）才顯示；再點一次同一個可取消
 function renderMeals(el, type, cat, selected) {
   const list = subsOf(type, cat);
   el.hidden = !list.length;
